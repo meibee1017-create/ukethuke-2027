@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>📊 本日の出勤状況</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: sans-serif; background: #f4f7f6; color: #333; margin: 0; padding: 20px; text-align: center; }
+        h2 { color: #007bff; }
+        .date { font-size: 1.1em; color: #666; margin-bottom: 20px; }
+        table { width: 100%; max-width: 500px; margin: 0 auto; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        th, td { padding: 12px 15px; border-bottom: 1px solid #ddd; text-align: center; }
+        th { background: #007bff; color: white; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        .btn-refresh { margin-top: 20px; padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+    </style>
+</head>
+<body>
+    <h2>📊 劇団員・本日の出勤状況</h2>
+    <div class="date">取得日: {{ date }}</div>
+
+    <table>
+        <tr>
+            <th>打刻時刻</th>
+            <th>名前</th>
+        </tr>
+        {% if logs %}
+            {% for log in logs %}
+            <tr>
+                <td>{{ log[0] }}</td>
+                <td>{{ log[1] }}</td>
+            </tr>
+            {% endfor %}
+        {% else: %}
+            <tr>
+                <td colspan="2" style="color: #999;">まだ誰も出勤していません</td>
+            </tr>
+        {% endif %}
+    </table>
+
+    <button class="btn-refresh" onclick="location.reload()">🔄 情報更新</button>
+</body>
+</html>

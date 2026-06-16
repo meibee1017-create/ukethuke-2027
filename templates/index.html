@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>劇団受付スキャン</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://unpkg.com/jsqr/dist/jsQR.js"></script>
+    <style>
+        body { text-align: center; font-family: sans-serif; background: #1a1a1a; color: white; margin: 0; padding: 20px; }
+        video { width: 100%; max-width: 400px; display: none; margin: 20px auto; border: 2px solid #007bff; border-radius: 10px; transform: scaleX(-1); }
+        #result { margin-top: 20px; font-size: 1.5em; font-weight: bold; padding: 15px; border-radius: 10px; background: #333; }
+        .btn { font-size: 20px; padding: 15px 30px; background: #007bff; color: white; border: none; border-radius: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h2>🎭 劇団・入室スキャン</h2>
+    
+    <button id="startBtn" class="btn" onclick="forceFrontCamera()">内カメラで開始</button>
+    
+    <video id="video"></video>
+    <div id="result">QRコードをかざしてください</div>
+
+    <script>
+        const video = document.getElementById("video");
+        const resultDiv = document.getElementById("result");
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+
+        let isWaiting = false; // 🚦 大渋滞を防ぐための信号機（trueの間はカメラを無視する）
+
+        function speak(text) {
+            const uttr = new SpeechSynthesisUtterance(text);
+            uttr.lang = "ja-JP";
+            uttr.rate = 1.1; 
+            window.speechSynthesis.speak(uttr);
+        }
+
+        async function forceFrontCamera() {
+            try {
+                speak(""); // 音声の初期化
+
+                const initialStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                initialStream.getTracks().forEach(track => track.stop());
+
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const videoDevices = devices.filter(d => d.kind === 'videoinput');
+
+                let frontDeviceId = null;
+                for (const device of videoDevices) {
+                    const label = device.label.toLowerCase();
+                    if (label.includes('front') || label.includes('内') || label.includes('前面')) {
+                        frontDeviceId = device.deviceId;
+                        break;
+                    }
+                }
+
+                // iPhoneに一番優しい、標準のおまかせカメラ設定
+                const constraints = {
+                    video: frontDeviceId ? { deviceId: { exact: frontDeviceId } } : { facingMode: "user" }
+                };
+
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = stream;
+                video.setAttribute("playsinline", true);
+                video.play();
+                
+                document.getElementById("startBtn").style.display = "none";
+                video.style.display = "block";
+                requestAnimationFrame(tick);
+
+            } catch (err) {
+                alert("内カメラの起動に失敗しました: " + err);
+            }
+        }
+
+        function tick() {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.height = video.videoHeight;
+                canvas.width = video.videoWidth;
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imageData.data, imageData.width, imageData.height);
+                
+                // 🛠️ ここを改良：QRコードを見つけて、かつ「いま通信待ちじゃない（信号が青）」の時だけ処理する
+                if (code && !isWaiting) {
+                    isWaiting = true; // 🚦 信号を赤にする（連打を完全にブロック！）
+                    
+                    resultDiv.innerText = "照合中...";
+                    resultDiv.style.background = "#555";
+
+                    fetch("/scan", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ code: code.data })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        resultDiv.innerText = data.message;
+                        
+                        if (data.status === "success") {
+                            resultDiv.style.background = "#2e7d32";
+                            speak(`おはようございます、${data.name}さん`);
+                        } else {
+                            resultDiv.style.background = "#c62828";
+                            speak("もう一度かざしてください");
+                        }
+                        
+                        // 3秒経ったら画面を元に戻し、信号を青（次の読み込みOK）にする
+                        setTimeout(() => {
+                            resultDiv.innerText = "QRコードをかざしてください";
+                            resultDiv.style.background = "#333";
+                            isWaiting = false; // 🚦 信号を青に戻す！
+                        }, 3000);
+                    })
+                    .catch(err => {
+                        // 万が一エラーが起きてもフリーズしないように青に戻す
+                        isWaiting = false; 
+                    });
+                }
+            }
+            // 信号が赤（isWaitingがtrue）の間も、カメラの映像自体は滑らかに動き続けます
+            requestAnimationFrame(tick);
+        }
+    </script>
+</body>
+</html>
